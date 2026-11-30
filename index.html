@@ -403,6 +403,15 @@
     .news__text a { color: rgb(59, 123, 160); border-bottom: none; }
     .publications-header { margin-bottom: 24px; }
     .selected-publications hr { border-color: #000; opacity: 1; }
+    .persist-paper { margin-bottom: 2em; }
+    .persist-paper h4, .persist-paper h5, .persist-paper .btn, .persist-paper .btn-paper { font-weight: 400; }
+    .persist-paper__authors, .persist-paper__links { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+    .persist-paper__links { margin: 8px 0 16px; gap: 16px; }
+    .persist-paper__links h5 { margin: 0; }
+    .persist-paper__teaser { display: block; width: 100%; height: auto; margin: 0 auto; }
+    @media (max-width: 740px) {
+        .persist-paper__teaser { max-width: 440px; }
+    }
     @media (max-width: 640px) {
         .news { padding: 24px; }
         .news__list { max-height: 60vh; padding-right: 0; }
@@ -442,8 +451,8 @@
             <a href="https://scholar.google.com/citations?user=9rYWAhsAAAAJ&hl=en"><input type="image"
                     src="images/googlescholar_grey.png" width="40" height="40" name="saveForm" class="btTxt submit"
                     style="left: 10px; top: 10px;" id="saveForm" /></a>
-            <a href="gsarch_CV.pdf?v=2026-11-18"><input type="image" src="images/CV.png" width="40" height="40" name="saveForm"
-                    class="btTxt submit" style="left: 10px; top: 10px;" id="saveForm" /></a>
+            <a href="gsarch_CV.pdf?v=2026-11-29"><img src="images/CV.png" width="40" height="40"
+                    alt="Gabriel Sarch’s CV (PDF)" style="display: block; margin: 0;"></a>
             <a href="mailto:gs1693@princeton.edu"><input type="image" src="images/email_grey.png" width="40" height="40"
                     name="saveForm" class="btTxt submit" style="left: 10px; top: 10px;" id="saveForm" /></a>
                 </div>
@@ -699,6 +708,30 @@
       <!-- <div class="example"> -->
         <div class="selected-publications">
         <!-- <br> -->
+        <article class="persist-paper" aria-labelledby="persist-paper-title">
+            <h4 id="persist-paper-title">Learning to Persist in Visual Search</h4>
+            <div class="persist-paper__authors">
+                <a href="https://www.gabesarch.me" class="btn btn-light gabe-background round btn-sm">GH Sarch</a>
+                <a href="https://william-hywu.github.io" class="btn btn-light round btn-sm">H Wu</a>
+                <span class="btn btn-light round btn-sm">Y Zhang</span>
+                <a href="https://clrt19.com/" class="btn btn-light round btn-sm">L Cai</a>
+                <a href="https://www.cs.cmu.edu/~katef/" class="btn btn-light round btn-sm">K Fragkiadaki</a>
+                <a href="https://www.cs.princeton.edu/~danqic/" class="btn btn-light round btn-sm">D Chen</a>
+                <a href="https://www.cs.princeton.edu/~zhuangl/" class="btn btn-light round btn-sm">Z Liu</a>
+            </div>
+            <div class="persist-paper__links">
+                <h5>Preprint 2026</h5>
+                <a href="https://arxiv.org/abs/2611.36436" class="btn-paper" target="_blank" rel="noopener">
+                    <img src="images/paper2.png" class="vertical-center-paper" alt=""> Paper
+                </a>
+            </div>
+            <picture>
+                <source media="(max-width: 740px)" srcset="images/persistent_exploration_teaser_mobile.webp" width="1200" height="1836">
+                <img class="persist-paper__teaser" src="images/persistent_exploration_teaser.webp" width="2880" height="1173"
+                    alt="After a failed search, the model retries and finds the red cross. On hard questions, Persistent Exploration (orange) reaches about 65% accuracy and Standard RL (blue) finishes near 57%.">
+            </picture>
+        </article>
+        <hr>
         <table class="papertable">
             <tr>
                 <td class="paperimage">
