@@ -382,6 +382,9 @@
     .social-links a, .social-links input { display: block; }
     .research-blurb { font-size: 18px; line-height: 1.7; margin: 0 0 32px; }
     .research-blurb p { margin: 0 0 16px; }
+    .intro-copy > p strong,
+    .research-blurb > p strong,
+    .news__office-hours > p strong { font-weight: 600; color: #000; }
     .research-blurb__lead { font-weight: 500; letter-spacing: 0.01em; }
     .research-focus-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 40px; margin-top: 14px; }
     .research-focus { padding-top: 12px; border-top: 1px solid #000; }
@@ -395,6 +398,8 @@
     .news { margin: 48px 0; padding: 32px 36px; background: #fff; border: 1px solid #000; border-radius: 18px; box-shadow: 0 10px 24px -18px rgba(29, 36, 53, 0.25); }
     .news__header { display: flex; align-items: center; justify-content: flex-start; gap: 16px; margin-bottom: 24px; }
     .news__header h1 { margin: 0; font-size: 28px; }
+    .news__office-hours { margin-bottom: 24px; }
+    .news__office-hours h2 { margin: 0 0 8px; font-size: 18px; font-weight: 600; }
     .news__list { display: grid; gap: 18px; margin: 0; padding: 0; max-height: 420px; overflow-y: auto; padding-right: 12px; scrollbar-color: #000 #fff; }
     .news__list::-webkit-scrollbar { width: 10px; }
     .news__list::-webkit-scrollbar-track { background: #fff; }
@@ -458,7 +463,7 @@
             <a href="https://scholar.google.com/citations?user=9rYWAhsAAAAJ&hl=en"><input type="image"
                     src="images/googlescholar_grey.png" width="40" height="40" name="saveForm" class="btTxt submit"
                     style="left: 10px; top: 10px;" id="saveForm" /></a>
-            <a href="gsarch_CV.pdf?v=dc12a53ba1e0"><img src="images/CV.png" width="40" height="40"
+            <a href="gsarch_CV.pdf?v=8583af819e78"><img src="images/CV.png" width="40" height="40"
                     alt="Gabriel Sarch’s CV (PDF)" style="display: block; margin: 0;"></a>
             <a href="mailto:gs1693@princeton.edu"><input type="image" src="images/email_grey.png" width="40" height="40"
                     name="saveForm" class="btTxt submit" style="left: 10px; top: 10px;" id="saveForm" /></a>
@@ -492,7 +497,7 @@
                 </div>
                 <div class="research-focus">
                     <span class="research-focus__title">Visual Reasoning</span>
-                    <p>Learning to adapt problem-solving behaviors to visual tasks.</p>
+                    <p>Learning to problem-solving behaviors for visual tasks.</p>
                     <div class="research-focus__papers"><span class="research-focus__papers-label">Representative:</span> <a href="https://arxiv.org/abs/2604.04917">Vero</a></div>
                 </div>
                 <div class="research-focus">
@@ -512,20 +517,20 @@
                 </div>
             </div>
         </section>
-        <section id="office-hours" class="research-blurb" aria-labelledby="office-hours-heading">
-            <h2 id="office-hours-heading" style="font-size: 18px; font-weight: 600;">Open AI Office Hours</h2>
-            <p>
-                I host free, weekly office hours. Everyone is welcome, regardless of background or experience. Bring your questions about AI, cognitive science, getting started in research, graduate school, or careers in computing.
-                Join me on <strong>Fridays at 2:00 p.m. Eastern Time</strong>.
-                <a href="https://princeton.zoom.us/j/96987585333">Join on Zoom</a>
-                <span aria-hidden="true"> · </span>
-                <a href="https://princeton.zoom.us/meeting/tJIkf-6tpj4pGdfoiF6J_mRcFD3ng9oLjKqR/ics?icsToken=DNieaj5F3qzD4mqWLQAALAAAAOObNojfoE0MAT30WDIieMHtQ9J7HCJJO7Sxsh5XunzaQRM1R7rDHN0wv_zi44KfwJEXeaB4ZzE0LgzPDjAwMDAwMg&amp;meetingMasterEventId=debTorDuTCu7cfzJjf4mmQ">Add to calendar</a>
-            </p>
-        </section>
         <section class="news" aria-labelledby="news-heading">
             <div class="news__header">
                 <h1 id="news-heading">News</h1>
             </div>
+            <section id="office-hours" class="news__office-hours" aria-labelledby="office-hours-heading">
+                <h2 id="office-hours-heading">Open AI Office Hours</h2>
+                <p class="news__text">
+                    I host free, weekly office hours. Everyone is welcome, regardless of background or experience. Bring your questions about AI, cognitive science, getting started in research, graduate school, careers in computing, and anything else!
+                    Join me on <strong>Fridays at 2:00 p.m. Eastern Time</strong>.
+                    <a href="https://princeton.zoom.us/j/96987585333">Join on Zoom</a>
+                    <!-- <span aria-hidden="true"> · </span> -->
+                    <!-- <a href="https://princeton.zoom.us/meeting/tJIkf-6tpj4pGdfoiF6J_mRcFD3ng9oLjKqR/ics?icsToken=DNieaj5F3qzD4mqWLQAALAAAAOObNojfoE0MAT30WDIieMHtQ9J7HCJJO7Sxsh5XunzaQRM1R7rDHN0wv_zi44KfwJEXeaB4ZzE0LgzPDjAwMDAwMg&amp;meetingMasterEventId=debTorDuTCu7cfzJjf4mmQ">Add to calendar</a> -->
+                </p>
+            </section>
             <div class="news__list">
                 <article class="news__item">
                     <time class="news__date" datetime="2026-12-03">December 2026</time>
@@ -533,11 +538,11 @@
                 </article>
                 <article class="news__item">
                     <time class="news__date" datetime="2026-11-26">November 2026</time>
-                    <p class="news__text">Released <a href="https://arxiv.org/abs/2611.36436"><strong>Learning to Persist in Visual Search</strong></a>, which trains vision-language models to persist after a failed attempt and significantly outperforms vanilla RL on hard visual search tasks.</p>
+                    <p class="news__text">Released <a href="https://arxiv.org/abs/2611.36436">“Learning to Persist in Visual Search”</a>, which trains vision-language models to persist after a failed attempt and significantly outperforms vanilla RL on hard visual search tasks.</p>
                 </article>
                 <article class="news__item">
                     <time class="news__date" datetime="2026-11-17">November 2026</time>
-                    <p class="news__text">Released <a href="https://arxiv.org/abs/2611.23209"><strong>Learning Grounded Reasoning from Human Gaze</strong></a>, along with a <a href="https://huggingface.co/datasets/gsarch/GGR-raw-human-gaze-dataset">dataset of 7,109 human eye-tracking trials</a> and the <a href="https://huggingface.co/collections/gsarch/ggr">Gaze-Guided Reasoner models</a>.</p>
+                    <p class="news__text">Released <a href="https://arxiv.org/abs/2611.23209">“Learning Grounded Reasoning from Human Gaze”</a>, along with a <a href="https://huggingface.co/datasets/gsarch/GGR-raw-human-gaze-dataset">dataset of 7,109 human eye-tracking trials</a> and the <a href="https://huggingface.co/collections/gsarch/ggr">Gaze-Guided Reasoner models</a>.</p>
                 </article>
                 <article class="news__item">
                     <time class="news__date" datetime="2026-10-22">October 2026</time>
