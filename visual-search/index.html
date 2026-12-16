@@ -205,14 +205,14 @@ async function firstPhoto(){
  return (new Uint8Array(hash)[0]&1)?'room':'table'
 }
 function resultsCSV(a){
- const rows=['run_type,run_id,PROLIFIC_PID,STUDY_ID,SESSION_ID,consent_utc,information_version,first_photo,trial,image,outcome,rt_ms,use_rt,x_fraction,y_fraction,localization_ms,width_px,height_px,pixel_ratio,flags,limit_ms'];
+ const rows=['run_type,run_id,PROLIFIC_PID,STUDY_ID,SESSION_ID,consent_utc,information_version,first_photo,trial,image,outcome,rt_ms,use_rt,x_fraction,y_fraction,localization_ms,width_px,height_px,pixel_ratio,flags,limit_ms,trial_type'];
  a.trials.forEach((t,i)=>{
   const [l,top,r,b]=t.image==='table'?[.568,.243,.679,.426]:[.752,.530,.776,.546];
   const dist=t.x===null||t.y===null?null:Math.hypot(Math.max(l-t.x,0,t.x-r)*1.5,Math.max(top-t.y,0,t.y-b));
   const outcome=t.interrupted?'interrupted':t.rt_ms===null?'miss':dist!==null&&dist<=.06?'hit':'wrong_location';
   const flags=[t.early?'early_press':'',t.rt_ms!==null&&t.rt_ms<150?'under_150_ms':'',t.interrupted?'interrupted':''].filter(Boolean).join('|');
   const image=t.image==='table'?'keys-on-large-table.png':'living-room-keys-full-resolution.png';
-  rows.push([testing?'test':'study',a.id,testing?'TEST':a.pid,testing?'TEST':study,testing?'TEST':session,a.consent,'github-drive-1',a.order[0],i+1,image,outcome,t.rt_ms,+(outcome==='hit'&&!flags),t.x,t.y,t.click_ms,t.width,t.height,t.dpr,flags,15000].join(','))
+  rows.push([testing?'test':'study',a.id,testing?'TEST':a.pid,testing?'TEST':study,testing?'TEST':session,a.consent,'github-drive-1',a.order[0],i+1,image,outcome,t.rt_ms,+(outcome==='hit'&&!flags),t.x,t.y,t.click_ms,t.width,t.height,t.dpr,flags,15000,'visual-search'].join(','))
  });
  return rows.join('\r\n')+'\r\n'
 }
