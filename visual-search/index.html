@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<link rel="icon" href="data:,"><title>Visual search study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:white;color:#080e25;font:18px/1.46 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{min-height:100vh;display:grid;place-items:center;padding:30px 20px}
+section{width:min(675px,100%);min-width:0}h1{font-size:clamp(36px,5vw,55px);letter-spacing:-.043em;line-height:1.08;margin:7px 0 21px;font-weight:730}p{margin:12px 0}b,strong,label{font-weight:650}
+.tag{font-size:14px;color:#143bc7;font-weight:750;letter-spacing:.105em;text-transform:uppercase}.controls{display:flex;align-items:center;gap:13px;flex-wrap:wrap;margin-top:23px}
+button,a.action,input,kbd{font:inherit;color:inherit;background:#fff;border:1.5px solid #101635;padding:11px 17px;border-radius:9px}button,a.action{font-size:17px;font-weight:650;text-decoration:none;cursor:pointer}
+button:hover{background:#eaf1ff}button:first-child,a.action{background:#153cbf;border-color:#153cbf;color:white}button:first-child:hover,a.action:hover{background:#102e96}
+button:disabled{cursor:wait;opacity:.65}input[type=text]{display:block;width:min(100%,420px);margin:6px 0 12px;font:17px ui-monospace,monospace;letter-spacing:.015em}
+input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:#153cbf;flex-shrink:0}.agree{display:flex;gap:12px;align-items:center}kbd{padding:2px 9px;font-size:16px;font-weight:bold;box-shadow:0 2px #101635;white-space:nowrap}
+#err{color:#a11e0c;font-size:16px;font-weight:600}#err:empty{display:none}small{display:block;font-size:16px}details{font-size:16px;margin:15px 0;padding:12px 16px;border-radius:10px;background:#f0f5ff}summary{cursor:pointer;color:#123289;font-weight:650}
+#field{position:fixed;inset:0;background:white;cursor:none;user-select:none}
+#frame{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);outline:1px solid black}
+#frame img,#frame canvas{display:block;width:100%;height:100%;pointer-events:none}
+#cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:linear-gradient(black,black) center/100% 3px no-repeat,linear-gradient(black,black) center/3px 100% no-repeat;width:22px;height:22px}
+.mark #frame{cursor:crosshair}#field.mark{cursor:default}
+#cue{position:absolute;bottom:calc(100% + 9px);width:100%;text-align:center;font-size:18px;font-weight:650}
+[hidden]{display:none!important}
+#steps{display:grid;grid-template-columns:78px 1fr;gap:16px 20px;align-items:center;margin:26px 0}
+.glyph{display:flex;justify-content:center;align-items:center;height:52px;font-size:35px;font-weight:bold;color:#143bc7;background:#eff4ff;border-radius:10px}
+code{font-size:22px;letter-spacing:.08em;color:#112d9c;font-weight:bold}
+@media(max-width:650px){body{font-size:17px}main{padding:25px 16px}}
+</style></head>
+<body>
+<main id="page">Loading study…</main><div id="field" hidden><div id="frame"></div></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), page=$('page'),field=$('field'),frame=$('frame');
+const args=new URLSearchParams(location.search);
+const src={table:'./stimuli/table.png',room:'./stimuli/room.png'},photos={};
+const valid=s=>/^[A-Za-z0-9]{24}$/.test(s||'');
+const pid='',study='',session='';
+
+let info,preview,attempt,practice,phase='loading',epoch=0,timer,which,began,stamp,w,h,early,rt,loaded=false;
+let consented=false,agreedAt,entry=pid,loadMedia;
+const escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll('\n','<br>');
+function screen(title,body,actions=[],tag='Visual search study'){
+ clearTimeout(timer);epoch++;phase='page';field.hidden=true;field.className='';frame.replaceChildren();page.hidden=false;
+ page.innerHTML='<section><div class="tag">'+(preview?'Preview · ':'')+tag+'</div><h1 tabindex="-1">'+title+'</h1>'+body+'<p id="err" role="alert"></p><div class="controls"></div></section>';
+ for(const [label,fn] of actions){
+   const b=document.createElement('button');b.textContent=label;b.type='button';b.onclick=fn;page.querySelector('.controls').append(b)
+ }
+ window.scrollTo(0,0)
+}
+function message(s){if($('err')){$('err').textContent=s;$('err').scrollIntoView({block:'nearest'})}}
+function fit(){return innerWidth>=860&&innerHeight>=620&&!matchMedia('(pointer: coarse) and (hover: none)').matches}
+function prepare(){
+ loadMedia=Promise.all(Object.entries(src).map(async ([k,v])=>{const i=new Image();i.alt='';i.draggable=false;i.src=v;await i.decode();photos[k]=i})).then(()=>{loaded=true;return true}).catch(()=>false)
+}
+function welcome(){
+ screen('Find the keys','<p>We’re studying how long it takes to spot a pair of keys. After a practice round, you’ll search <strong>two photos</strong>. Press Space as soon as you find the keys, then click where you saw them.</p>'+
+ '<p>'+escapeText(info.payment)+'</p><p>Use a desktop or laptop with a keyboard and mouse or trackpad. Maximize this window and keep the zoom at 100%.</p>'+
+ '<small>Taking part is voluntary. Searching may cause brief eye strain or frustration. There is no direct benefit to you.</small>'+
+ '<details open><summary>How we use your data</summary><p>'+escapeText(info.privacy)+'</p><p>'+escapeText(info.contact)+'</p></details>'+
+ (preview?'<p><b>Practice preview only.</b> No responses will be submitted or paid.</p>':'')+
+ '<label class="agree"><input type="checkbox" id="consent">I have read and understood this information and agree to take part.</label>',
+ [['Continue',()=>{if(!$('consent').checked)return message('Please indicate whether you agree to take part.');if(!fit())return message('Use a computer with a keyboard and enlarge the browser window to at least 860 × 620 pixels.');consented=true;agreedAt=new Date().toISOString();identity()}],['I don’t agree',decline]])
+}
+function decline(){
+ screen('You can stop here.','<p>No study responses were submitted. Close this tab and return your submission on Prolific.</p>',preview?[['Restart preview',welcome]]:[])
+}
+function identity(){
+ const demo=preview&&!entry?'123456789012345678901234':'';
+ screen('Confirm your Prolific ID','<p>'+ (pid?'Your ID came from Prolific. Check it matches your account.':preview?'This preview uses a sample ID. Leave it as shown.':'Copy your 24-character ID from Prolific and paste it below.')+'</p>'+
+ '<label for="pid">Prolific ID</label><input type="text" id="pid" autocomplete="off" spellcheck="false" autocapitalize="none" value="'+escapeText(entry||demo)+'" '+(preview||pid?'readonly':'')+'>'+
+ '',
+ [['View instructions',()=>{entry=$('pid').value.trim();if(!valid(entry))return message('Enter the 24 letters and numbers of your Prolific ID.');instructions()}],['Back',welcome]])
+}
+function instructions(){
+ screen('How to respond','<div id="steps"><span class="glyph">+</span><div>Look at the center cross. Keep a finger resting on the spacebar.</div><span class="glyph"><kbd>Space</kbd></span><div>When you see the target, <strong>press Space immediately</strong>. The picture will disappear.</div><span class="glyph"><svg width="30" height="34" viewBox="0 0 30 34" aria-hidden="true"><path fill="#153cbf" d="M4 2L27 21L17 21L22 30L17 33L12 23L4 31Z"/></svg></span><div>Click the spot in the blank frame where you saw it. Take your time with the click.</div></div>'+
+ '<p>Respond as quickly and accurately as you can. If you can’t find the target, keep looking without pressing Space. Each picture disappears after 15 seconds.</p>'+
+ '<p><b>Practice target</b> &nbsp; Find the blue circle among the squares.</p>',
+ [['Start practice',()=>{if(!fit())return message('Maximize your window to continue.');trial(true)}],['Back',identity]],'Practice round')
+}
+function ready(){
+ screen('Now find the keys','<p>Both photos contain a pair of keys. Press <kbd>Space</kbd> as soon as you see them. Then click where they were in the empty frame.</p><p>Keep looking for up to 15 seconds. If you don’t find the keys, let the photo disappear. Please stay on this tab and keep the window size fixed.</p><p>After the second photo, continue to the completion screen.</p>',[['Start two photos',begin],['Practice again',instructions]],'Practice complete')
+}
+async function begin(){
+ if(!fit())return message('Maximize your window to continue.');
+ const controls=Array.from(page.querySelectorAll('button'));controls.forEach(b=>b.disabled=true);message('Preparing photos…');
+ try{
+  if(!loaded&&!await loadMedia){prepare();throw Error('Could not load both photos. Please retry.')}
+  attempt={trials:[],active:null};
+
+  const a={first:Math.random()<.5?'table':'room'};
+  attempt.order=[a.first,a.first==='room'?'table':'room'];trial(false)
+ }catch(e){controls.forEach(b=>b.disabled=false);message(e.message)}
+}
+function training(){
+ const c=document.createElement('canvas');c.width=1080;c.height=720;const g=c.getContext('2d');g.fillStyle='#1646c0';
+ for(let i=0;i<24;i++){const x=90+(i%6)*180,y=90+Math.floor(i/6)*180;
+ if(i===7){g.beginPath();g.arc(x,y,35,0,Math.PI*2);g.fill()}else g.fillRect(x-31,y-31,62,62)}
+ return c
+}
+function trial(isPractice){
+ if(!fit()||document.hidden)return pause(isPractice);
+ practice=isPractice;which=practice?'practice':attempt.order[attempt.trials.length];early=false;rt=null;
+ const token=++epoch;phase='fix';page.hidden=true;field.hidden=false;field.className='';
+ h=Math.floor(Math.min(720,innerHeight-96,(innerWidth-48)/1.5)/2)*2;w=h*1.5;
+ frame.style.width=w+'px';frame.style.height=h+'px';frame.innerHTML='<div id="cross"></div>';
+ const photo=practice?training():photos[which];
+ timer=setTimeout(()=>requestAnimationFrame(()=>{
+  if(epoch!==token||phase!=='fix')return;
+  if(!practice){attempt.active={image:which,width:w,height:h,dpr:devicePixelRatio};}
+  frame.replaceChildren(photo);began=performance.now();phase='show';timer=setTimeout(expire,15000)
+ }),500+Math.floor(Math.random()*301))
+}
+function expire(){
+ if(phase!=='show')return;
+ const remaining=15000-(performance.now()-began);
+ if(remaining>0){timer=setTimeout(expire,remaining);return}finish(null,null,false)
+}
+window.addEventListener('keydown',e=>{
+ if(e.code!=='Space'||!['show','fix','mark','pause'].includes(phase))return;
+ e.preventDefault();if(e.repeat)return;
+ if(phase==='fix'){early=true;return}
+ if(phase!=='show')return;
+ const t=e.timeStamp>0&&e.timeStamp<=performance.now()+10?e.timeStamp:performance.now();
+ if(t<began){early=true;return}
+ if(t-began>=15000)return finish(null,null,false);
+ rt=Math.round((t-began)*10)/10;stamp=performance.now();
+ clearTimeout(timer);phase='mark';field.className='mark';
+ frame.innerHTML='<div id="cue">Click where '+(practice?'the circle was.':'the keys were.')+'</div>'
+});
+frame.addEventListener('click',ev=>{
+ if(phase!=='mark')return;
+ const b=frame.getBoundingClientRect(),x=(ev.clientX-b.left)/b.width,y=(ev.clientY-b.top)/b.height;
+ if(x<0||x>1||y<0||y>1)return;
+ finish(+x.toFixed(5),+y.toFixed(5),false)
+});
+function finish(x,y,interrupted){
+ clearTimeout(timer);epoch++;field.className='';frame.replaceChildren();phase='pause';
+ if(practice){
+  if(!interrupted&&x!==null&&Math.hypot((x-.25)*1.5,y-.375)<.125&&rt>=150&&!early)return ready();
+  return screen('Try the practice again','<p>Wait for the shapes. Press Space when you spot the blue circle, then click where it was in the empty frame.</p>',[['Retry practice',()=>trial(true)],['Instructions',instructions]],'Practice round')
+ }
+ attempt.trials.push({...attempt.active,rt_ms:rt,x,y,click_ms:x===null?null:Math.round(performance.now()-stamp),early,interrupted});
+ attempt.active=null;
+ if(attempt.trials.length===2)return confirmEnd();
+ if(interrupted)return pause(false);
+ timer=setTimeout(()=>trial(false),550)
+}
+function pause(p){
+ screen('Study paused','<p>Keep this window in view and at a fixed size. Any photo already shown will be skipped and marked as interrupted.</p>',[['Continue',()=>fit()?trial(p):message('Please maximize the window first.')]])
+}
+function interrupt(){
+ if(phase==='show'||phase==='mark')return finish(null,null,true);
+ if(phase==='fix'||phase==='pause')pause(practice)
+}
+window.addEventListener('blur',interrupt);
+window.addEventListener('resize',interrupt);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt()});
+function confirmEnd(){
+ screen('Both searches are over','<p>We’re comparing how quickly people spot keys on a table and in a living room. Your responses count even if you missed the keys.</p><p>'+ (preview?'Continue to see the sample completion screen.':'Submit your results to receive your Prolific completion code.')+'</p>',[['Finish preview',submit]],'Finish')
+}
+function submit(){
+ screen('Thank you','<p>Preview complete. This sample code is not valid on Prolific.</p><p>Completion code &nbsp; <code>PREVIEW</code></p>',[['Restart preview',()=>{attempt=null;welcome()}]],'Study complete')
+}
+async function init(){
+ try{
+  info={"open":false,"contact":"Gabriel Sarch, Princeton University. Please contact the research team through Prolific messages.","payment":"The preview takes about 2 minutes.","privacy":"This preview runs in your browser. It does not submit or save your responses. GitHub Pages logs visits for security."};
+  preview=args.get('preview')==='1'||!['PROLIFIC_PID','STUDY_ID','SESSION_ID'].some(k=>args.has(k));
+  if(!preview)return screen('Study closed','<p>Enrollment is closed. If you reached this page from Prolific, please return there and message the researcher.</p>');
+  prepare();
+  welcome()
+ }catch{screen('Couldn’t load the study','<p>Check your connection and retry. If this continues, please message the researcher via Prolific.</p>',[['Retry',init]])}
+}
+init();
+</script></body></html>
