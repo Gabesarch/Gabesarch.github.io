@@ -182,7 +182,8 @@ async function readConfig(value){
  if(!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,decode(parts[1]),data))throw Error();
  const cfg=JSON.parse(new TextDecoder().decode(data));
  if(cfg.v!==1||!/^[-_a-zA-Z0-9]{4,100}$/.test(cfg.pipe)||!['test','study'].includes(cfg.mode))throw Error();
- if(cfg.mode==='study'&&(!valid(cfg.study)||!/^[-_a-zA-Z0-9]{4,80}$/.test(cfg.cc)||!Number.isInteger(cfg.cents)||cfg.cents<1||cfg.cents>10000))throw Error();
+ if(cfg.reusable===true&&(cfg.mode!=='study'||'study' in cfg))throw Error();
+ if(cfg.mode==='study'&&((cfg.reusable!==true&&!valid(cfg.study))||!/^[-_a-zA-Z0-9]{4,80}$/.test(cfg.cc)||!Number.isInteger(cfg.cents)||cfg.cents<1||cfg.cents>10000))throw Error();
  return cfg
 }
 function persist(){
@@ -268,13 +269,19 @@ async function init(){
     return screen('Study closed','<p>Open your original Prolific study link. If that doesn’t work, message the researcher.</p>')
   }
   testing=config.mode==='test';
-  prolificPreview=!testing&&study===config.study&&valid(pid)&&/^[a-zA-Z0-9]{12}$/.test(args.get('SESSION_ID')||'');
-  if((testing&&hasIDs)||(!testing&&(study!==config.study||(!valid(session)&&!prolificPreview))))
+  const reusable=config.reusable===true;
+  const singleValues=['run','STUDY_ID','PROLIFIC_PID','SESSION_ID'].every(k=>args.getAll(k).length===1);
+  const prolificID=value=>/^[a-f0-9]{24}$/i.test(value);
+  const allowedStudy=reusable?singleValues&&prolificID(study):study===config.study;
+  const validSubmission=reusable?prolificID(session)&&prolificID(pid):valid(session);
+  const previewSession=reusable?/^[a-zA-Z0-9]{10,13}$/:/^[a-zA-Z0-9]{12}$/;
+  prolificPreview=!testing&&allowedStudy&&valid(pid)&&previewSession.test(args.get('SESSION_ID')||'');
+  if((testing&&hasIDs)||(!testing&&(!allowedStudy||(!validSubmission&&!prolificPreview))))
    return screen('Check your study link','<p>Return to Prolific and reopen the original study link.</p>');
   preview=prolificPreview;
  }
  if(!preview){
-  saveKey='search-v1-'+(testing?'test-'+config.pipe:session);
+  saveKey=config.reusable===true?'search-reusable-'+study+'-'+session:'search-v1-'+(testing?'test-'+config.pipe:session);
   try{
     sessionStorage.setItem(saveKey+'-check','1');sessionStorage.removeItem(saveKey+'-check');
     if(!testing){
