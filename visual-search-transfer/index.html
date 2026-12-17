@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src https://pipe.jspsych.org; form-action 'none'; base-uri 'none'">
+<link rel="icon" href="data:,"><title>Visual search study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:white;color:#080e25;font:18px/1.46 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{min-height:100vh;display:grid;place-items:center;padding:30px 20px}
+section{width:min(675px,100%);min-width:0}h1{font-size:clamp(36px,5vw,55px);letter-spacing:-.043em;line-height:1.08;margin:7px 0 21px;font-weight:730}p{margin:12px 0}b,strong,label{font-weight:650}
+.tag{font-size:14px;color:#143bc7;font-weight:750;letter-spacing:.105em;text-transform:uppercase}.controls{display:flex;align-items:center;gap:13px;flex-wrap:wrap;margin-top:23px}
+button,a.action,input,kbd{font:inherit;color:inherit;background:#fff;border:1.5px solid #101635;padding:11px 17px;border-radius:9px}button,a.action{font-size:17px;font-weight:650;text-decoration:none;cursor:pointer}
+button:hover{background:#eaf1ff}button:first-child,a.action{background:#153cbf;border-color:#153cbf;color:white}button:first-child:hover,a.action:hover{background:#102e96}
+button:disabled{cursor:wait;opacity:.65}input[type=text]{display:block;width:min(100%,420px);margin:6px 0 12px;font:17px ui-monospace,monospace;letter-spacing:.015em}
+input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:#153cbf;flex-shrink:0}.agree{display:flex;gap:12px;align-items:center}kbd{padding:2px 9px;font-size:16px;font-weight:bold;box-shadow:0 2px #101635;white-space:nowrap}
+#err{color:#a11e0c;font-size:16px;font-weight:600}#err:empty{display:none}small{display:block;font-size:16px}details{font-size:16px;margin:15px 0;padding:12px 16px;border-radius:10px;background:#f0f5ff}summary{cursor:pointer;color:#123289;font-weight:650}
+#field{position:fixed;inset:0;background:white;cursor:none;user-select:none}
+#frame{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);outline:1px solid black}
+#frame img,#frame canvas{display:block;width:100%;height:100%;pointer-events:none}
+#cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:linear-gradient(black,black) center/100% 3px no-repeat,linear-gradient(black,black) center/3px 100% no-repeat;width:22px;height:22px}
+.mark #frame{cursor:crosshair}#field.mark{cursor:default}
+#cue{position:absolute;bottom:calc(100% + 9px);width:100%;text-align:center;font-size:18px;font-weight:650}
+[hidden]{display:none!important}
+#steps{display:grid;grid-template-columns:78px 1fr;gap:16px 20px;align-items:center;margin:26px 0}
+.glyph{display:flex;justify-content:center;align-items:center;height:52px;font-size:35px;font-weight:bold;color:#143bc7;background:#eff4ff;border-radius:10px}
+code{font-size:22px;letter-spacing:.08em;color:#112d9c;font-weight:bold}
+@media(max-width:650px){body{font-size:17px}main{padding:25px 16px}}
+</style></head>
+<body>
+<main id="page">Loading study…</main><div id="field" hidden><div id="frame"></div></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), page=$('page'),field=$('field'),frame=$('frame');
+const args=new URLSearchParams(location.search);
+const images={
+ original:{src:'./stimuli/a.png',file:'living-room-keys-full-resolution.png',bounds:[1500/1992,705/1328,1544/1992,725/1328]},
+ newRoom:{src:'./stimuli/b.png',file:'living-room-2-keys.png',bounds:[88/1536,534/1024,112/1536,548/1024]}
+};
+const photos={};
+const TASK='room-transfer-1',SEARCH_LIMIT_MS=30000,PRACTICE_LIMIT_MS=15000;
+let trialLimitMs;
+async function chooseOrder(){
+ let originalFirst;
+ if(preview||testing){
+  const choice=preview&&!prolificPreview?args.get('order'):null;
+  originalFirst=choice==='original-first'||(choice!=='new-first'&&(crypto.getRandomValues(new Uint8Array(1))[0]&1)===0)
+ }else{
+  const seed=[TASK,study.toLowerCase(),entry.toLowerCase()].join('|');
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(seed));
+  originalFirst=(new Uint8Array(digest)[0]&1)===0
+ }
+ return originalFirst?['original','newRoom']:['newRoom','original']
+}
+const finished=()=>attempt.trials.length===attempt.order.length;
+const valid=s=>/^[A-Za-z0-9]{24}$/.test(s||'');
+const param=k=>valid(args.get(k))?args.get(k):'';
+const pid=param('PROLIFIC_PID'),study=param('STUDY_ID'),session=param('SESSION_ID');
+
+let info,preview,attempt,practice,phase='loading',epoch=0,timer,which,began,stamp,w,h,early,rt,loaded=false;
+let consented=false,agreedAt,entry=pid,loadMedia;
+const escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll('\n','<br>');
+function screen(title,body,actions=[],tag='Visual search study'){
+ clearTimeout(timer);epoch++;phase='page';field.hidden=true;field.className='';frame.replaceChildren();page.hidden=false;
+ page.innerHTML='<section><div class="tag">'+(preview?'Preview · ':testing?'Storage test · ':'')+tag+'</div><h1 tabindex="-1">'+title+'</h1>'+body+'<p id="err" role="alert"></p><div class="controls"></div></section>';
+ for(const [label,fn] of actions){
+   const b=document.createElement('button');b.textContent=label;b.type='button';b.onclick=fn;page.querySelector('.controls').append(b)
+ }
+ window.scrollTo(0,0)
+}
+function message(s){if($('err')){$('err').textContent=s;$('err').scrollIntoView({block:'nearest'})}}
+function fit(){return innerWidth>=860&&innerHeight>=620&&!matchMedia('(pointer: coarse) and (hover: none)').matches}
+function prepare(){
+ loadMedia=Promise.all(Object.keys(images).map(async k=>{const i=new Image();i.alt='';i.draggable=false;i.src=images[k].src;await i.decode();photos[k]=i})).then(()=>{loaded=true;return true}).catch(()=>false)
+}
+function welcome(){
+ screen('Find the keys','<p>After a short practice round, you’ll look for a pair of keys in <strong>two photos</strong>. Press Space as soon as you find the keys, then click where you saw them.</p>'+
+ '<p>'+escapeText(info.payment)+'</p><p>Use a desktop or laptop with a keyboard and mouse or trackpad. Maximize this window and keep the zoom at 100%.</p>'+
+ '<small>Taking part is voluntary. Searching may cause brief eye strain or frustration. There is no direct benefit to you.</small>'+
+ '<details open><summary>How we use your data</summary><p>'+escapeText(info.privacy)+'</p><p>'+escapeText(info.contact)+'</p></details>'+
+ (prolificPreview?'<p><b>Prolific preview.</b> You can check the return link. Preview responses will not be saved or paid.</p>':preview?'<p><b>Practice preview only.</b> No responses will be submitted or paid.</p>':'')+
+ '<label class="agree"><input type="checkbox" id="consent">I have read and understood this information and agree to take part.</label>',
+ [['Continue',()=>{if(!$('consent').checked)return message('Please indicate whether you agree to take part.');if(!fit())return message('Use a computer with a keyboard and enlarge the browser window to at least 860 × 620 pixels.');consented=true;agreedAt=new Date().toISOString();identity()}],['I don’t agree',decline]])
+}
+function decline(){
+ screen('You can stop here.','<p>No study responses were submitted. Close this tab and return your submission on Prolific.</p>',preview?[['Restart preview',welcome]]:[])
+}
+function identity(){
+ const demo=(preview||testing)&&!entry?'123456789012345678901234':'';
+ screen('Confirm your Prolific ID','<p>'+ (pid?'Your ID came from Prolific. Check it matches your account.':(preview||testing)?'Use the sample ID shown here.':'Copy your 24-character ID from Prolific and paste it below.')+'</p>'+
+ '<label for="pid">Prolific ID</label><input type="text" id="pid" autocomplete="off" spellcheck="false" autocapitalize="none" value="'+escapeText(entry||demo)+'" '+(preview||testing||pid?'readonly':'')+'>'+
+ '',
+ [['View instructions',()=>{entry=$('pid').value.trim();if(!valid(entry))return message('Enter the 24 letters and numbers of your Prolific ID.');instructions()}],['Back',welcome]])
+}
+function instructions(){
+ screen('How to respond','<div id="steps"><span class="glyph">+</span><div>Look at the center cross. Keep a finger resting on the spacebar.</div><span class="glyph"><kbd>Space</kbd></span><div>When you see the target, <strong>press Space immediately</strong>. The picture will disappear.</div><span class="glyph"><svg width="30" height="34" viewBox="0 0 30 34" aria-hidden="true"><path fill="#153cbf" d="M4 2L27 21L17 21L22 30L17 33L12 23L4 31Z"/></svg></span><div>Click the spot in the blank frame where you saw it. Take your time with the click.</div></div>'+
+ '<p>Respond as quickly and accurately as you can. If you can’t find the target, keep looking without pressing Space. You have '+(PRACTICE_LIMIT_MS/1000)+' seconds for practice and up to '+(SEARCH_LIMIT_MS/1000)+' seconds per photo.</p>'+
+ '<p><b>Practice target</b> &nbsp; Find the blue circle among the squares.</p>',
+ [['Start practice',()=>{if(!fit())return message('Maximize your window to continue.');trial(true)}],['Back',identity]],'Practice round')
+}
+function ready(){
+ screen('Now find the keys','<p>Each photo contains a pair of keys. Press <kbd>Space</kbd> as soon as you see them. Then click where they were in the empty frame.</p><p>Keep looking for up to '+(SEARCH_LIMIT_MS/1000)+' seconds per photo. If you don’t find the keys, let the photo disappear. Please stay on this tab and keep the window size fixed.</p><p>After the last photo, follow the instructions to finish.</p>',[['Start two photos',begin],['Practice again',instructions]],'Practice complete')
+}
+async function begin(){
+ if(!fit())return message('Maximize your window to continue.');
+ const controls=Array.from(page.querySelectorAll('button'));controls.forEach(b=>b.disabled=true);message('Preparing photos…');
+ try{
+  if(!loaded&&!await loadMedia){prepare();throw Error('Could not load all photos. Please retry.')}
+  if(!consented||!valid(entry))return identity();
+  const id=crypto.randomUUID(),order=await chooseOrder();
+  attempt={id,filename:(testing?'test-transfer-':'transfer-')+id+'.csv',pid:entry,study,consent:agreedAt,order,version:TASK,trials:[],active:null};
+  persist();trial(false)
+ }catch(e){controls.forEach(b=>b.disabled=false);message(e.message)}
+}
+function training(){
+ const c=document.createElement('canvas');c.width=1080;c.height=720;const g=c.getContext('2d');g.fillStyle='#1646c0';
+ for(let i=0;i<24;i++){const x=90+(i%6)*180,y=90+Math.floor(i/6)*180;
+ if(i===7){g.beginPath();g.arc(x,y,35,0,Math.PI*2);g.fill()}else g.fillRect(x-31,y-31,62,62)}
+ return c
+}
+function trial(isPractice){
+ if(!fit()||document.hidden)return pause(isPractice);
+ practice=isPractice;which=practice?'practice':attempt.order[attempt.trials.length];early=false;rt=null;
+ trialLimitMs=practice?PRACTICE_LIMIT_MS:SEARCH_LIMIT_MS;
+ const token=++epoch;phase='fix';page.hidden=true;field.hidden=false;field.className='';
+ h=Math.floor(Math.min(720,innerHeight-96,(innerWidth-48)/1.5)/2)*2;w=h*1.5;
+ frame.style.width=w+'px';frame.style.height=h+'px';frame.innerHTML='<div id="cross"></div>';
+ const photo=practice?training():photos[which];
+ timer=setTimeout(()=>requestAnimationFrame(()=>{
+  if(epoch!==token||phase!=='fix')return;
+  if(!practice){attempt.active={image:which,width:w,height:h,dpr:devicePixelRatio};persist()}
+  frame.replaceChildren(photo);began=performance.now();phase='show';timer=setTimeout(expire,trialLimitMs)
+ }),500+Math.floor(Math.random()*301))
+}
+function expire(){
+ if(phase!=='show')return;
+ const remaining=trialLimitMs-(performance.now()-began);
+ if(remaining>0){timer=setTimeout(expire,remaining);return}finish(null,null,false)
+}
+window.addEventListener('keydown',e=>{
+ if(e.code!=='Space'||!['show','fix','mark','pause'].includes(phase))return;
+ e.preventDefault();if(e.repeat)return;
+ if(phase==='fix'){early=true;return}
+ if(phase!=='show')return;
+ const t=e.timeStamp>0&&e.timeStamp<=performance.now()+10?e.timeStamp:performance.now();
+ if(t<began){early=true;return}
+ if(t-began>=trialLimitMs)return finish(null,null,false);
+ rt=Math.round((t-began)*10)/10;stamp=performance.now();
+ clearTimeout(timer);phase='mark';field.className='mark';
+ frame.innerHTML='<div id="cue">Click where '+(practice?'the circle was.':'the keys were.')+'</div>'
+});
+frame.addEventListener('click',ev=>{
+ if(phase!=='mark')return;
+ const b=frame.getBoundingClientRect(),x=(ev.clientX-b.left)/b.width,y=(ev.clientY-b.top)/b.height;
+ if(x<0||x>1||y<0||y>1)return;
+ finish(+x.toFixed(5),+y.toFixed(5),false)
+});
+function finish(x,y,interrupted){
+ clearTimeout(timer);epoch++;field.className='';frame.replaceChildren();phase='pause';
+ if(practice){
+  if(!interrupted&&x!==null&&Math.hypot((x-.25)*1.5,y-.375)<.125&&rt>=150&&!early)return ready();
+  return screen('Try the practice again','<p>Wait for the shapes. Press Space when you spot the blue circle, then click where it was in the empty frame.</p>',[['Retry practice',()=>trial(true)],['Instructions',instructions]],'Practice round')
+ }
+ attempt.trials.push({...attempt.active,rt_ms:rt,x,y,click_ms:x===null?null:Math.round(performance.now()-stamp),early,interrupted});
+ attempt.active=null;persist();
+ if(finished())return confirmEnd();
+ if(interrupted)return pause(false);
+ timer=setTimeout(()=>trial(false),550)
+}
+function pause(p){
+ screen('Study paused','<p>Keep this window in view and at a fixed size. Any photo already shown will be skipped and marked as interrupted.</p>',[['Continue',()=>fit()?trial(p):message('Please maximize the window first.')]])
+}
+function interrupt(){
+ if(phase==='show'||phase==='mark')return finish(null,null,true);
+ if(phase==='fix'||phase==='pause')pause(practice)
+}
+window.addEventListener('blur',interrupt);
+window.addEventListener('resize',interrupt);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt()});
+function confirmEnd(){
+ const purpose='We’re testing whether searching one room helps people find the keys in another. Participants see the photos in different orders.';
+ screen('Searches complete','<p>'+purpose+' Your responses count even if you missed the keys.</p><p>'+ (prolificPreview?'Finish this preview to check the return link. No responses will be sent.':preview?'Continue to see the sample completion screen.':testing?'Send this test to the linked Google Drive folder.':'Submit your results to receive your Prolific completion code.')+'</p>',[[preview?'Finish preview':testing?'Upload test CSV':'Submit responses',submit]],'Finish')
+}
+const publicKey={"kty":"EC","x":"3wtALxiYVrDQuA62duRgcxgzLkSq49zGLrJ0Ehtg80E","y":"NkjYox5dgq3hovVV2wUTlezNts6p3G8wW471DWn384E","crv":"P-256"};
+let config=null,testing=false,prolificPreview=false,saveKey='',submitting=false;
+async function readConfig(value){
+ const parts=value.split('.');
+ if(parts.length!==2||value.length>1700||!/^[\w-]+\.[\w-]+$/.test(value))throw Error();
+ const decode=s=>Uint8Array.from(atob(s.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));
+ const data=decode(parts[0]);
+ const key=await crypto.subtle.importKey('jwk',publicKey,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+ if(!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,decode(parts[1]),data))throw Error();
+ const cfg=JSON.parse(new TextDecoder().decode(data));
+ if(cfg.v!==1||cfg.task!==TASK||!/^[-_a-zA-Z0-9]{4,100}$/.test(cfg.pipe)||!['test','study'].includes(cfg.mode))throw Error();
+ if(cfg.mode==='study'&&(cfg.reusable!==true||typeof cfg.cc!=='string'||!/^[-_a-zA-Z0-9]{4,80}$/.test(cfg.cc)||!Number.isInteger(cfg.cents)||cfg.cents<1||cfg.cents>10000))throw Error();
+ return cfg
+}
+function persist(){
+ if(!preview)sessionStorage.setItem(saveKey,JSON.stringify(attempt))
+}
+async function upload(payload){
+ if(preview)throw Error('Uploads disabled in preview');
+ const response=await fetch('https://pipe.jspsych.org/api/data/',{
+   method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',
+   body:JSON.stringify({experimentID:config.pipe,...payload}),referrerPolicy:'no-referrer',
+   signal:AbortSignal.timeout(65000)
+ });
+ const result=await response.json();
+ if(result.error||!response.ok){
+  if(attempt?.retrying&&['FILE_EXISTS','OSF_FILE_EXISTS'].includes(result.error))return 'saved';
+  const error=Error('Upload failed');
+  if(typeof result.error==='string'&&/^[A-Z_]{3,80}$/.test(result.error))error.reason=result.error;
+  throw error
+ }
+ if(response.status===201)return 'saved';
+ if(response.status===202&&result.error===null)return 'queued';
+ throw Error('Unexpected response')
+}
+function resultsCSV(a){
+ const rows=['run_type,run_id,PROLIFIC_PID,STUDY_ID,SESSION_ID,consent_utc,information_version,first_photo,trial,image,outcome,rt_ms,use_rt,x_fraction,y_fraction,localization_ms,width_px,height_px,pixel_ratio,flags,limit_ms,trial_type,condition,is_target,distance_fraction_height,success,success_12pct'];
+ const group=a.order[0]==='original'?'original_first':'new_first';
+ a.trials.forEach((t,i)=>{
+  const [l,top,r,b]=images[t.image].bounds;
+  const d=t.x===null||t.y===null?null:Math.hypot(Math.max(l-t.x,0,t.x-r)*1.5,Math.max(top-t.y,0,t.y-b));
+  const outsideTime=t.rt_ms!==null&&(t.rt_ms<150||t.rt_ms>SEARCH_LIMIT_MS);
+  const outcome=t.interrupted?'interrupted':t.rt_ms===null?'miss':outsideTime?'anticipation':d!==null&&d<=.06?'hit':'wrong_location';
+  const success=t.interrupted?'':Number(outcome==='hit');
+  const broad=t.interrupted?'':Number(!outsideTime&&t.rt_ms!==null&&d!==null&&d<=.12);
+  const flags=[t.early?'early_press':'',outsideTime?'under_150_ms':'',t.interrupted?'interrupted':''].filter(Boolean).join('|');
+  rows.push([testing?'test':'study',a.id,testing?'TEST':a.pid,testing?'TEST':study,testing?'TEST':session,a.consent,TASK,a.order[0],i+1,images[t.image].file,outcome,t.rt_ms,+(success===1&&!flags),t.x,t.y,t.click_ms,t.width,t.height,t.dpr,flags,SEARCH_LIMIT_MS,'room-transfer',group,+(t.image==='newRoom'),d===null?'':d.toFixed(6),success,broad].join(','))
+ });
+ return rows.join('\r\n')+'\r\n'
+}
+function complete(){
+ if(testing)return screen('Upload accepted', '<p>'+ (attempt.status==='queued'?'DataPipe queued the file for delivery. Check the upload queue before recruitment.':'Check the experiment folder in Google Drive for this test file.')+'</p><p style="overflow-wrap:anywhere">'+escapeText(attempt.filename)+'</p>',[], 'Storage test');
+ if(prolificPreview)screen('Preview complete','<p>No responses were saved. Select Return to Prolific to finish the preview.</p>',[],'Study complete');
+ else screen('Thank you','<p>Your submission was accepted. Select Return to Prolific to finish. If the link fails, copy the code into Prolific.</p><p>Completion code &nbsp; <code>'+escapeText(config.cc)+'</code></p>',[], 'Study complete');
+ const a=document.createElement('a');a.href='https://app.prolific.com/submissions/complete?cc='+encodeURIComponent(config.cc);a.className='action';a.textContent='Return to Prolific';page.querySelector('.controls').append(a);
+ if(prolificPreview)return;
+ const b=document.createElement('button');b.textContent='Copy code';b.onclick=async()=>{try{await navigator.clipboard.writeText(config.cc);b.textContent='Copied'}catch{message('Select the completion code above and copy it manually.')}};a.after(b)
+}
+async function submit(){
+ if(prolificPreview)return complete();
+ if(preview)return screen('Thank you','<p>Preview complete. No responses were sent.</p><p>Completion code &nbsp; <code>PREVIEW</code></p>',[['Restart preview',()=>{attempt=null;welcome()}]],'Study complete');
+ if(submitting)return;
+ if(attempt?.status)return complete();
+ if(!attempt||!attempt.consent||!finished())return;
+ submitting=true;
+ screen('Saving responses','<p>Keep this tab open until you see confirmation.</p>',[]);
+ try{
+  const data=resultsCSV(attempt);
+  attempt.retrying=attempt.lastData===data;attempt.lastData=data;
+  try{persist()}catch{}
+  attempt.status=await upload({filename:attempt.filename,data});
+  delete attempt.lastData;
+  try{persist()}catch{}
+  complete()
+ }catch(e){
+  const help=testing?'<p>'+(e.reason==='DATA_COLLECTION_NOT_ACTIVE'?'Enable data collection for this experiment in DataPipe.':e.reason?'Check the DataPipe experiment settings. Error code '+escapeText(e.reason)+'.':'Check your internet connection and the DataPipe dashboard.')+' Retry here without repeating the searches.</p>':'<p>We couldn’t confirm receipt. Retry here without repeating the searches. If this continues, message the researcher through Prolific.</p>';
+  screen('Please retry',help,[['Retry submission',submit]])
+ }finally{submitting=false}
+}
+async function init(){
+ const hasIDs=['PROLIFIC_PID','STUDY_ID','SESSION_ID'].some(k=>args.has(k));
+ preview=!args.has('run')&&!hasIDs;
+ if(!preview){
+  try{config=await readConfig(args.get('run')||'')}catch{
+    if(!args.has('run')&&valid(pid)&&valid(study)&&/^[a-zA-Z0-9]{12}$/.test(args.get('SESSION_ID')||''))return screen('Update the preview link','<p>Use the generated study URL in your Prolific draft and open a new participant preview.</p>');
+    return screen('Study closed','<p>Open your original Prolific study link. If that doesn’t work, message the researcher.</p>')
+  }
+  testing=config.mode==='test';
+  const single=['run','STUDY_ID','PROLIFIC_PID','SESSION_ID'].every(k=>args.getAll(k).length===1);
+  const hex=value=>/^[a-f0-9]{24}$/i.test(value);
+  prolificPreview=!testing&&single&&hex(study)&&valid(pid)&&/^[a-zA-Z0-9]{10,13}$/.test(args.get('SESSION_ID')||'');
+  const paid=single&&hex(study)&&hex(pid)&&hex(session);
+  if((testing&&hasIDs)||(!testing&&!paid&&!prolificPreview)){
+   const msg=!hasIDs?'Paste the full template into Prolific and use Preview as participant.':'Return to Prolific and reopen your original study link.';
+   return screen('Check your study link','<p>'+msg+'</p>')
+  }
+  preview=prolificPreview;
+ }
+ if(!preview){
+  saveKey=TASK+'-'+(testing?'test-'+config.pipe:study+'-'+session);
+  try{
+    sessionStorage.setItem(saveKey+'-check','1');sessionStorage.removeItem(saveKey+'-check');
+    if(!testing){
+      attempt=JSON.parse(sessionStorage.getItem(saveKey)||'null');
+      if(attempt&&(attempt.version!==TASK||pid!==attempt.pid||attempt.study!==study||attempt.order.join('|')!==(await chooseOrder()).join('|')))return screen('Check your study link','<p>Return to Prolific and reopen the original study link.</p>')
+    }
+  }catch{return screen('Browser storage unavailable','<p>Allow temporary browser storage in this tab and reload the study.</p>')}
+ }
+ info={
+  contact:'Gabriel Sarch, Princeton University. Please contact the research team through Prolific messages.',
+  payment:preview&&!prolificPreview?'The preview takes about 2 minutes.':testing?'This test sends a CSV file to the connected Drive folder using a sample ID.':'The study takes about 2 minutes. Prolific pays $'+(config.cents/100).toFixed(2)+' for completing both searches, even if you miss the keys.',
+  privacy:preview&&!prolificPreview?'This preview runs in your browser. It does not submit or save your responses. GitHub Pages logs visits for security.':testing?'This test uses synthetic identifiers and saves two trial responses through DataPipe. It does not submit a Prolific completion.':'We compare search times and accuracy across pictures. Your consent, Prolific identifiers, response times, clicks, display size and interruptions are sent through DataPipe to a restricted Google Drive folder. GitHub Pages logs visits for security. We will remove participant and session IDs within 30 days and keep de-identified trial data for up to one year. Only group results will be shared. To stop before submitting, close the tab and return the study on Prolific. To request removal after submission, contact us through Prolific before the IDs are removed. After that we cannot link your results to you.'
+ };
+ if(attempt?.order){
+  if(attempt.status)return complete();
+  if(attempt.active){attempt.trials.push({...attempt.active,interrupted:true,early:false,rt_ms:null,click_ms:null,x:null,y:null});attempt.active=null;persist()}
+  if(finished())return confirmEnd();
+  prepare();
+  if(!await loadMedia)return screen('Couldn’t load photos','<p>Check your connection and refresh this page.</p>');
+  return pause(false)
+ }
+ prepare();welcome()
+}
+init();
+</script></body></html>
