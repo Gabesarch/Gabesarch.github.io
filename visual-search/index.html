@@ -36,6 +36,10 @@ const images={
  room2:{src:'./stimuli/room2.png',file:'living-room-keys-full-resolution-v2.png',bounds:[1451/1992,706/1328,1497/1992,727/1328]}
 };
 const photos={};
+const PHOTO_ORDER=['table','room','room2'];
+const SEARCH_LIMIT_MS=30000, PRACTICE_LIMIT_MS=15000;
+const searchLimit=a=>a.limitMs??15000;
+let trialLimitMs;
 let repeatEnabled=true;
 const photoCount=()=>repeatEnabled?'three':'two';
 const finished=()=>attempt.trials.length===attempt.order.length;
@@ -80,12 +84,12 @@ function identity(){
 }
 function instructions(){
  screen('How to respond','<div id="steps"><span class="glyph">+</span><div>Look at the center cross. Keep a finger resting on the spacebar.</div><span class="glyph"><kbd>Space</kbd></span><div>When you see the target, <strong>press Space immediately</strong>. The picture will disappear.</div><span class="glyph"><svg width="30" height="34" viewBox="0 0 30 34" aria-hidden="true"><path fill="#153cbf" d="M4 2L27 21L17 21L22 30L17 33L12 23L4 31Z"/></svg></span><div>Click the spot in the blank frame where you saw it. Take your time with the click.</div></div>'+
- '<p>Respond as quickly and accurately as you can. If you can’t find the target, keep looking without pressing Space. Each picture disappears after 15 seconds.</p>'+
+ '<p>Respond as quickly and accurately as you can. If you can’t find the target, keep looking without pressing Space. You have '+(PRACTICE_LIMIT_MS/1000)+' seconds for practice and up to '+(SEARCH_LIMIT_MS/1000)+' seconds per photo.</p>'+
  '<p><b>Practice target</b> &nbsp; Find the blue circle among the squares.</p>',
  [['Start practice',()=>{if(!fit())return message('Maximize your window to continue.');trial(true)}],['Back',identity]],'Practice round')
 }
 function ready(){
- screen('Now find the keys','<p>Each photo contains a pair of keys. Press <kbd>Space</kbd> as soon as you see them. Then click where they were in the empty frame.</p><p>Keep looking for up to 15 seconds. If you don’t find the keys, let the photo disappear. Please stay on this tab and keep the window size fixed.</p><p>After the last photo, follow the instructions to finish.</p>',[['Start '+photoCount()+' photos',begin],['Practice again',instructions]],'Practice complete')
+ screen('Now find the keys','<p>Each photo contains a pair of keys. Press <kbd>Space</kbd> as soon as you see them. Then click where they were in the empty frame.</p><p>Keep looking for up to '+(SEARCH_LIMIT_MS/1000)+' seconds per photo. If you don’t find the keys, let the photo disappear. Please stay on this tab and keep the window size fixed.</p><p>After the last photo, follow the instructions to finish.</p>',[['Start '+photoCount()+' photos',begin],['Practice again',instructions]],'Practice complete')
 }
 async function begin(){
  if(!fit())return message('Maximize your window to continue.');
@@ -93,10 +97,8 @@ async function begin(){
  try{
   if(!loaded&&!await loadMedia){prepare();throw Error('Could not load all photos. Please retry.')}
   if(!consented||!valid(entry))return identity();
-  const first=await firstPhoto(),id=crypto.randomUUID();
-  const order=[first,first==='room'?'table':'room'];
-  if(repeatEnabled)order.push('room2');
-  attempt={id,filename:(testing?'test-':'keys-')+id+'.csv',pid:entry,study,consent:agreedAt,order,trials:[],active:null};
+  const id=crypto.randomUUID();
+  attempt={id,filename:(testing?'test-':'keys-')+id+'.csv',pid:entry,study,consent:agreedAt,order:[...PHOTO_ORDER],limitMs:SEARCH_LIMIT_MS,version:'github-drive-3',trials:[],active:null};
   persist();trial(false)
  }catch(e){controls.forEach(b=>b.disabled=false);message(e.message)}
 }
@@ -109,6 +111,7 @@ function training(){
 function trial(isPractice){
  if(!fit()||document.hidden)return pause(isPractice);
  practice=isPractice;which=practice?'practice':attempt.order[attempt.trials.length];early=false;rt=null;
+ trialLimitMs=practice?PRACTICE_LIMIT_MS:searchLimit(attempt);
  const token=++epoch;phase='fix';page.hidden=true;field.hidden=false;field.className='';
  h=Math.floor(Math.min(720,innerHeight-96,(innerWidth-48)/1.5)/2)*2;w=h*1.5;
  frame.style.width=w+'px';frame.style.height=h+'px';frame.innerHTML='<div id="cross"></div>';
@@ -116,12 +119,12 @@ function trial(isPractice){
  timer=setTimeout(()=>requestAnimationFrame(()=>{
   if(epoch!==token||phase!=='fix')return;
   if(!practice){attempt.active={image:which,width:w,height:h,dpr:devicePixelRatio};persist()}
-  frame.replaceChildren(photo);began=performance.now();phase='show';timer=setTimeout(expire,15000)
+  frame.replaceChildren(photo);began=performance.now();phase='show';timer=setTimeout(expire,trialLimitMs)
  }),500+Math.floor(Math.random()*301))
 }
 function expire(){
  if(phase!=='show')return;
- const remaining=15000-(performance.now()-began);
+ const remaining=trialLimitMs-(performance.now()-began);
  if(remaining>0){timer=setTimeout(expire,remaining);return}finish(null,null,false)
 }
 window.addEventListener('keydown',e=>{
@@ -131,7 +134,7 @@ window.addEventListener('keydown',e=>{
  if(phase!=='show')return;
  const t=e.timeStamp>0&&e.timeStamp<=performance.now()+10?e.timeStamp:performance.now();
  if(t<began){early=true;return}
- if(t-began>=15000)return finish(null,null,false);
+ if(t-began>=trialLimitMs)return finish(null,null,false);
  rt=Math.round((t-began)*10)/10;stamp=performance.now();
  clearTimeout(timer);phase='mark';field.className='mark';
  frame.innerHTML='<div id="cue">Click where '+(practice?'the circle was.':'the keys were.')+'</div>'
@@ -185,36 +188,23 @@ async function readConfig(value){
 function persist(){
  if(!preview)sessionStorage.setItem(saveKey,JSON.stringify(attempt))
 }
-async function pipe(resource,payload){
+async function upload(payload){
  if(preview)throw Error('Uploads disabled in preview');
- const response=await fetch('https://pipe.jspsych.org/api/'+resource+'/',{
+ const response=await fetch('https://pipe.jspsych.org/api/data/',{
    method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',
    body:JSON.stringify({experimentID:config.pipe,...payload}),referrerPolicy:'no-referrer',
    signal:AbortSignal.timeout(65000)
  });
  const result=await response.json();
  if(result.error||!response.ok){
-  if(resource==='data'&&attempt?.retrying&&['FILE_EXISTS','OSF_FILE_EXISTS'].includes(result.error))return 'saved';
+  if(attempt?.retrying&&['FILE_EXISTS','OSF_FILE_EXISTS'].includes(result.error))return 'saved';
   const error=Error('Upload failed');
   if(typeof result.error==='string'&&/^[A-Z_]{3,80}$/.test(result.error))error.reason=result.error;
   throw error
  }
- if(resource==='condition'){
-  if(response.status===200&&[0,1].includes(result.condition))return result.condition
- }else{
-  if(response.status===201)return 'saved';
-  if(response.status===202&&result.error===null)return 'queued'
- }
+ if(response.status===201)return 'saved';
+ if(response.status===202&&result.error===null)return 'queued';
  throw Error('Unexpected response')
-}
-async function firstPhoto(){
- if(preview||testing)return Math.random()<.5?'table':'room';
- if(config.balance){
-  try{return await pipe('condition',{})===0?'table':'room'}
-  catch{throw Error('The study could not assign an order. Please retry or message the researcher on Prolific.')}
- }
- const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(study+'|'+entry));
- return (new Uint8Array(hash)[0]&1)?'room':'table'
 }
 function correctLocation(t,repeated){
  if(t.x===null||t.y===null)return false;
@@ -230,12 +220,13 @@ function correctLocation(t,repeated){
 }
 function resultsCSV(a){
  const repeated=a.order.length===3;
+ const version=a.version??(repeated?'github-drive-2':'github-drive-1');
  const rows=['run_type,run_id,PROLIFIC_PID,STUDY_ID,SESSION_ID,consent_utc,information_version,first_photo,trial,image,outcome,rt_ms,use_rt,x_fraction,y_fraction,localization_ms,width_px,height_px,pixel_ratio,flags,limit_ms,trial_type'];
  a.trials.forEach((t,i)=>{
   const outcome=t.interrupted?'interrupted':t.rt_ms===null?'miss':correctLocation(t,repeated)?'hit':'wrong_location';
   const flags=[t.early?'early_press':'',t.rt_ms!==null&&t.rt_ms<150?'under_150_ms':'',t.interrupted?'interrupted':''].filter(Boolean).join('|');
   const image=images[t.image].file;
-  rows.push([testing?'test':'study',a.id,testing?'TEST':a.pid,testing?'TEST':study,testing?'TEST':session,a.consent,repeated?'github-drive-2':'github-drive-1',a.order[0],i+1,image,outcome,t.rt_ms,+(outcome==='hit'&&!flags),t.x,t.y,t.click_ms,t.width,t.height,t.dpr,flags,15000,'visual-search'].join(','))
+  rows.push([testing?'test':'study',a.id,testing?'TEST':a.pid,testing?'TEST':study,testing?'TEST':session,a.consent,version,a.order[0],i+1,image,outcome,t.rt_ms,+(outcome==='hit'&&!flags),t.x,t.y,t.click_ms,t.width,t.height,t.dpr,flags,searchLimit(a),'visual-search'].join(','))
  });
  return rows.join('\r\n')+'\r\n'
 }
@@ -259,7 +250,7 @@ async function submit(){
   const data=resultsCSV(attempt);
   attempt.retrying=attempt.lastData===data;attempt.lastData=data;
   try{persist()}catch{}
-  attempt.status=await pipe('data',{filename:attempt.filename,data});
+  attempt.status=await upload({filename:attempt.filename,data});
   delete attempt.lastData;
   try{persist()}catch{}
   complete()
