@@ -30,7 +30,15 @@ code{font-size:22px;letter-spacing:.08em;color:#112d9c;font-weight:bold}
 'use strict';
 const $=id=>document.getElementById(id), page=$('page'),field=$('field'),frame=$('frame');
 const args=new URLSearchParams(location.search);
-const src={table:'./stimuli/table.png',room:'./stimuli/room.png'},photos={};
+const images={
+ table:{src:'./stimuli/table.png',file:'keys-on-large-table.png',bounds:[.568,.243,.679,.426]},
+ room:{src:'./stimuli/room.png',file:'living-room-keys-full-resolution.png',bounds:[1500/1992,705/1328,1544/1992,725/1328]},
+ room2:{src:'./stimuli/room2.png',file:'living-room-keys-full-resolution-v2.png',bounds:[1451/1992,706/1328,1497/1992,727/1328]}
+};
+const photos={};
+let repeatEnabled=true;
+const photoCount=()=>repeatEnabled?'three':'two';
+const finished=()=>attempt.trials.length===attempt.order.length;
 const valid=s=>/^[A-Za-z0-9]{24}$/.test(s||'');
 const param=k=>valid(args.get(k))?args.get(k):'';
 const pid=param('PROLIFIC_PID'),study=param('STUDY_ID'),session=param('SESSION_ID');
@@ -49,10 +57,10 @@ function screen(title,body,actions=[],tag='Visual search study'){
 function message(s){if($('err')){$('err').textContent=s;$('err').scrollIntoView({block:'nearest'})}}
 function fit(){return innerWidth>=860&&innerHeight>=620&&!matchMedia('(pointer: coarse) and (hover: none)').matches}
 function prepare(){
- loadMedia=Promise.all(Object.entries(src).map(async ([k,v])=>{const i=new Image();i.alt='';i.draggable=false;i.src=v;await i.decode();photos[k]=i})).then(()=>{loaded=true;return true}).catch(()=>false)
+ loadMedia=Promise.all(Object.keys(images).filter(k=>repeatEnabled||k!=='room2').map(async k=>{const i=new Image();i.alt='';i.draggable=false;i.src=images[k].src;await i.decode();photos[k]=i})).then(()=>{loaded=true;return true}).catch(()=>false)
 }
 function welcome(){
- screen('Find the keys','<p>We’re studying how long it takes to spot a pair of keys. After a practice round, you’ll search <strong>two photos</strong>. Press Space as soon as you find the keys, then click where you saw them.</p>'+
+ screen('Find the keys','<p>We’re studying how long it takes to spot a pair of keys. After a practice round, you’ll search <strong>'+photoCount()+' photos</strong>. Press Space as soon as you find the keys, then click where you saw them.</p>'+
  '<p>'+escapeText(info.payment)+'</p><p>Use a desktop or laptop with a keyboard and mouse or trackpad. Maximize this window and keep the zoom at 100%.</p>'+
  '<small>Taking part is voluntary. Searching may cause brief eye strain or frustration. There is no direct benefit to you.</small>'+
  '<details open><summary>How we use your data</summary><p>'+escapeText(info.privacy)+'</p><p>'+escapeText(info.contact)+'</p></details>'+
@@ -77,16 +85,18 @@ function instructions(){
  [['Start practice',()=>{if(!fit())return message('Maximize your window to continue.');trial(true)}],['Back',identity]],'Practice round')
 }
 function ready(){
- screen('Now find the keys','<p>Both photos contain a pair of keys. Press <kbd>Space</kbd> as soon as you see them. Then click where they were in the empty frame.</p><p>Keep looking for up to 15 seconds. If you don’t find the keys, let the photo disappear. Please stay on this tab and keep the window size fixed.</p><p>After the second photo, follow the instructions to finish.</p>',[['Start two photos',begin],['Practice again',instructions]],'Practice complete')
+ screen('Now find the keys','<p>Each photo contains a pair of keys. Press <kbd>Space</kbd> as soon as you see them. Then click where they were in the empty frame.</p><p>Keep looking for up to 15 seconds. If you don’t find the keys, let the photo disappear. Please stay on this tab and keep the window size fixed.</p><p>After the last photo, follow the instructions to finish.</p>',[['Start '+photoCount()+' photos',begin],['Practice again',instructions]],'Practice complete')
 }
 async function begin(){
  if(!fit())return message('Maximize your window to continue.');
  const controls=Array.from(page.querySelectorAll('button'));controls.forEach(b=>b.disabled=true);message('Preparing photos…');
  try{
-  if(!loaded&&!await loadMedia){prepare();throw Error('Could not load both photos. Please retry.')}
+  if(!loaded&&!await loadMedia){prepare();throw Error('Could not load all photos. Please retry.')}
   if(!consented||!valid(entry))return identity();
   const first=await firstPhoto(),id=crypto.randomUUID();
-  attempt={id,filename:(testing?'test-':'keys-')+id+'.csv',pid:entry,study,consent:agreedAt,order:[first,first==='room'?'table':'room'],trials:[],active:null};
+  const order=[first,first==='room'?'table':'room'];
+  if(repeatEnabled)order.push('room2');
+  attempt={id,filename:(testing?'test-':'keys-')+id+'.csv',pid:entry,study,consent:agreedAt,order,trials:[],active:null};
   persist();trial(false)
  }catch(e){controls.forEach(b=>b.disabled=false);message(e.message)}
 }
@@ -140,7 +150,7 @@ function finish(x,y,interrupted){
  }
  attempt.trials.push({...attempt.active,rt_ms:rt,x,y,click_ms:x===null?null:Math.round(performance.now()-stamp),early,interrupted});
  attempt.active=null;persist();
- if(attempt.trials.length===2)return confirmEnd();
+ if(finished())return confirmEnd();
  if(interrupted)return pause(false);
  timer=setTimeout(()=>trial(false),550)
 }
@@ -155,7 +165,8 @@ window.addEventListener('blur',interrupt);
 window.addEventListener('resize',interrupt);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt()});
 function confirmEnd(){
- screen('Both searches are over','<p>We’re comparing how quickly people spot keys on a table and in a living room. Your responses count even if you missed the keys.</p><p>'+ (prolificPreview?'Finish this preview to check the return link. No responses will be sent.':preview?'Continue to see the sample completion screen.':testing?'Send this test to the linked Google Drive folder.':'Submit your results to receive your Prolific completion code.')+'</p>',[[preview?'Finish preview':testing?'Upload test CSV':'Submit responses',submit]],'Finish')
+ const purpose=repeatEnabled?'We’re testing whether people find the keys faster when they see the room again.':'We’re comparing how quickly people spot keys on a table and in a living room.';
+ screen('Searches complete','<p>'+purpose+' Your responses count even if you missed the keys.</p><p>'+ (prolificPreview?'Finish this preview to check the return link. No responses will be sent.':preview?'Continue to see the sample completion screen.':testing?'Send this test to the linked Google Drive folder.':'Submit your results to receive your Prolific completion code.')+'</p>',[[preview?'Finish preview':testing?'Upload test CSV':'Submit responses',submit]],'Finish')
 }
 const publicKey={"kty":"EC","x":"zAlHUjMw1yihNK7x81k3Vo098wbreUNbxWg5axxlT48","y":"mMOUPqoAgeEStdpMP00QK9mJ64wBoOcbDW_LT6iiuME","crv":"P-256"};
 let config=null,testing=false,prolificPreview=false,saveKey='',submitting=false;
@@ -205,15 +216,26 @@ async function firstPhoto(){
  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(study+'|'+entry));
  return (new Uint8Array(hash)[0]&1)?'room':'table'
 }
+function correctLocation(t,repeated){
+ if(t.x===null||t.y===null)return false;
+ const [l,top,r,b]=!repeated&&t.image==='room'?[.752,.530,.776,.546]:images[t.image].bounds;
+ const dx=Math.max(l-t.x,0,t.x-r)*1.5,dy=Math.max(top-t.y,0,t.y-b);
+ if(Math.hypot(dx,dy)>.06)return false;
+ if(!repeated||t.image==='table')return true;
+ const distance=name=>{
+  const [x0,y0,x1,y1]=images[name].bounds;
+  return Math.hypot((t.x-(x0+x1)/2)*1.5,t.y-(y0+y1)/2)
+ };
+ return distance(t.image)<distance(t.image==='room'?'room2':'room')
+}
 function resultsCSV(a){
+ const repeated=a.order.length===3;
  const rows=['run_type,run_id,PROLIFIC_PID,STUDY_ID,SESSION_ID,consent_utc,information_version,first_photo,trial,image,outcome,rt_ms,use_rt,x_fraction,y_fraction,localization_ms,width_px,height_px,pixel_ratio,flags,limit_ms,trial_type'];
  a.trials.forEach((t,i)=>{
-  const [l,top,r,b]=t.image==='table'?[.568,.243,.679,.426]:[.752,.530,.776,.546];
-  const dist=t.x===null||t.y===null?null:Math.hypot(Math.max(l-t.x,0,t.x-r)*1.5,Math.max(top-t.y,0,t.y-b));
-  const outcome=t.interrupted?'interrupted':t.rt_ms===null?'miss':dist!==null&&dist<=.06?'hit':'wrong_location';
+  const outcome=t.interrupted?'interrupted':t.rt_ms===null?'miss':correctLocation(t,repeated)?'hit':'wrong_location';
   const flags=[t.early?'early_press':'',t.rt_ms!==null&&t.rt_ms<150?'under_150_ms':'',t.interrupted?'interrupted':''].filter(Boolean).join('|');
-  const image=t.image==='table'?'keys-on-large-table.png':'living-room-keys-full-resolution.png';
-  rows.push([testing?'test':'study',a.id,testing?'TEST':a.pid,testing?'TEST':study,testing?'TEST':session,a.consent,'github-drive-1',a.order[0],i+1,image,outcome,t.rt_ms,+(outcome==='hit'&&!flags),t.x,t.y,t.click_ms,t.width,t.height,t.dpr,flags,15000,'visual-search'].join(','))
+  const image=images[t.image].file;
+  rows.push([testing?'test':'study',a.id,testing?'TEST':a.pid,testing?'TEST':study,testing?'TEST':session,a.consent,repeated?'github-drive-2':'github-drive-1',a.order[0],i+1,image,outcome,t.rt_ms,+(outcome==='hit'&&!flags),t.x,t.y,t.click_ms,t.width,t.height,t.dpr,flags,15000,'visual-search'].join(','))
  });
  return rows.join('\r\n')+'\r\n'
 }
@@ -230,7 +252,7 @@ async function submit(){
  if(preview)return screen('Thank you','<p>Preview complete. No responses were sent.</p><p>Completion code &nbsp; <code>PREVIEW</code></p>',[['Restart preview',()=>{attempt=null;welcome()}]],'Study complete');
  if(submitting)return;
  if(attempt?.status)return complete();
- if(!attempt||!attempt.consent||attempt.trials.length!==2)return;
+ if(!attempt||!attempt.consent||!finished())return;
  submitting=true;
  screen('Saving responses','<p>Keep this tab open until you see confirmation.</p>',[]);
  try{
@@ -270,15 +292,16 @@ async function init(){
     }
   }catch{return screen('Browser storage unavailable','<p>Allow temporary browser storage in this tab and reload the study.</p>')}
  }
+ if(attempt?.order)repeatEnabled=attempt.order.length===3;
  info={
   contact:'Gabriel Sarch, Princeton University. Please contact the research team through Prolific messages.',
-  payment:preview&&!prolificPreview?'The preview takes about 2 minutes.':testing?'This test sends a CSV file to the connected Drive folder using a sample ID.':'The study takes about 2 minutes. Prolific pays $'+(config.cents/100).toFixed(2)+' for completing both searches, even if you miss the keys.',
-  privacy:preview&&!prolificPreview?'This preview runs in your browser. It does not submit or save your responses. GitHub Pages logs visits for security.':testing?'This test uses synthetic identifiers and saves the two trial responses through DataPipe. It does not submit a Prolific completion.':'We compare search times across pictures. Your consent, Prolific identifiers, response times, clicks, display size and interruptions are sent through DataPipe to a restricted Google Drive folder. GitHub Pages logs visits for security. We will remove participant and session IDs within 30 days and keep de-identified trial data for up to one year. Only group results will be shared. To stop before submitting, close the tab and return the study on Prolific. To request removal after submission, contact us through Prolific before the IDs are removed. After that we cannot link your results to you.'
+  payment:preview&&!prolificPreview?'The preview takes about 2 minutes.':testing?'This test sends a CSV file to the connected Drive folder using a sample ID.':'The study takes about 2 minutes. Prolific pays $'+(config.cents/100).toFixed(2)+' for completing all '+photoCount()+' searches, even if you miss the keys.',
+  privacy:preview&&!prolificPreview?'This preview runs in your browser. It does not submit or save your responses. GitHub Pages logs visits for security.':testing?'This test uses synthetic identifiers and saves the '+photoCount()+' trial responses through DataPipe. It does not submit a Prolific completion.':'We compare search times across pictures. Your consent, Prolific identifiers, response times, clicks, display size and interruptions are sent through DataPipe to a restricted Google Drive folder. GitHub Pages logs visits for security. We will remove participant and session IDs within 30 days and keep de-identified trial data for up to one year. Only group results will be shared. To stop before submitting, close the tab and return the study on Prolific. To request removal after submission, contact us through Prolific before the IDs are removed. After that we cannot link your results to you.'
  };
  if(attempt?.order){
   if(attempt.status)return complete();
   if(attempt.active){attempt.trials.push({...attempt.active,interrupted:true,early:false,rt_ms:null,click_ms:null,x:null,y:null});attempt.active=null;persist()}
-  if(attempt.trials.length===2)return confirmEnd();
+  if(finished())return confirmEnd();
   prepare();
   if(!await loadMedia)return screen('Couldn’t load photos','<p>Check your connection and refresh this page.</p>');
   return pause(false)
