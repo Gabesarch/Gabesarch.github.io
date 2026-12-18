@@ -125,6 +125,7 @@
     inFlight.add(n.id);
     dirtySince.delete(id);
     const payload = {
+      trial_type: id === 'overall' ? 'overall_feedback' : 'slide_feedback',
       form: FORM, respondent, slide: id === 'overall' ? id : Number(id),
       revision: n.revision, updated: new Date(n.time).toISOString(),
       edit: n.id, comment: n.text
