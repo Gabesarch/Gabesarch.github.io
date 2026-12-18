@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#f8f9f6">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; connect-src https://pipe.jspsych.org; img-src 'self' data:; form-action 'none'; base-uri 'none'">
+  <title>Talk feedback · Gabriel Sarch</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%23006250' width='32' height='32' rx='9'/%3E%3Cpath fill='white' d='M7 8h18v13H14l-6 5V8z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <div class="brand">
+        <svg aria-hidden="true" viewBox="0 0 38 38" width="35" height="35">
+          <rect width="38" height="38" rx="11" fill="#00634f"/>
+          <path d="M11 9h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H17l-7 5V11a2 2 0 0 1 1-2" fill="#fff"/>
+          <path d="M15 15h9m-9 5h6" stroke="#00634f" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>
+        Talk feedback
+      </div>
+      <div class="actions">
+      <div class="state" id="state">
+        <svg class="cloud" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18a5 5 0 0 1-.7-9.9A7 7 0 0 1 19 10a4 4 0 0 1-.5 8"/><path d="m9 15 2.5 2.5L16 13"/></svg>
+        <span role="status" id="status">Loading…</span>
+        <button type="button" id="retry" hidden>Retry</button>
+      </div>
+      <button id="send" type="button" hidden disabled>Email feedback</button>
+      </div>
+    </div>
+  </header>
+  <noscript>Enable JavaScript to write and save feedback.</noscript>
+  <main class="wrap" id="app" hidden>
+    <aside id="overview">
+      <div class="talk">
+        <div class="byline">Gabriel Sarch</div>
+        <h1>Understanding<br>Adaptive Intelligence</h1>
+        <p>Leave a note on any slide or the whole talk. Comments go to Gabriel automatically.</p>
+      </div>
+      <section class="overall">
+        <h2><label for="overall">Overall feedback</label></h2>
+        <textarea id="overall" rows="6" maxlength="6000" placeholder="What worked well? What could be clearer?" autocomplete="off"></textarea>
+      </section>
+      <div class="personal">
+        <button id="review" type="button" aria-pressed="false" hidden>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14v17l-7-4-7 4z"/></svg>
+          <span id="reviewText">My slides</span>
+        </button>
+        <button id="download" type="button" hidden>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 16v4h16v-4"/></svg>
+          Save a copy
+        </button>
+      </div>
+    </aside>
+    <section aria-label="Slide comments" id="slides">
+      <div class="tools">
+        <h2 id="slideTitle">Slide comments</h2>
+        <button type="button" id="toOverall">Overall</button>
+        <form id="jumpForm">
+          <label for="jump">Jump to slide</label>
+          <div class="picker">
+            <input id="jump" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="go" maxlength="3" placeholder="#" aria-describedby="jumpError">
+            <button type="submit" aria-label="Go to slide">
+              Go
+            </button>
+          </div>
+        </form>
+        <div id="jumpError" role="alert" hidden></div>
+      </div>
+      <div id="cards"></div>
+      <button id="toStart" type="button">Back to the top</button>
+    </section>
+  </main>
+  <dialog id="share" aria-labelledby="shareTitle">
+    <button type="button" id="dismiss" aria-label="Close">×</button>
+    <h2 id="shareTitle">Email your feedback</h2>
+    <p>Send your notes to <strong>gs1693@princeton.edu</strong> from your email app. Gabriel will see the address you send from.</p>
+    <textarea readonly rows="7" id="mailText" aria-label="Feedback to send"></textarea>
+    <div class="sendActions">
+      <button type="button" id="copy">Copy text</button>
+      <a id="mail">Open email app</a>
+    </div>
+    <p id="mailHint" role="status"></p>
+  </dialog>
+  <template id="card">
+    <div class="card">
+      <div class="line"><label></label><span aria-hidden="true" class="saved"></span></div>
+      <textarea rows="2" maxlength="6000" placeholder="Add a comment…" autocomplete="off"></textarea>
+    </div>
+  </template>
+</body>
+</html>
