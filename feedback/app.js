@@ -1,6 +1,6 @@
 'use strict';
 (async () => {
-  const DEFAULT_DESTINATION = '';
+  const DEFAULT_DESTINATION = 'WmSE6PEGb81X';
   const VERIFY_KEY = {"kty":"EC","x":"EeMVXQ3kb6NljD9VzQ7oJEm5vD-YDVh4h0858SxfCoU","y":"Mtu-8pj0n3Ed3nD4VA5RJgPDeXHVCOeynL7Corbl7gw","crv":"P-256"};
   async function verifiedLink() {
     // Only a link created by the speaker can redirect saves to a different experiment.
