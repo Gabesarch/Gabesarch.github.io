@@ -15,8 +15,7 @@
     return '';
   }
   const DESTINATION = (await verifiedLink()) || DEFAULT_DESTINATION;
-  const SLIDES = 154;
-  const MAX_SLIDE = 500;
+  const SLIDES = 200;
   const LIMIT = 6000;
   const ENDPOINT = 'https://pipe.jspsych.org/api/data/';
   const FORM = 'adaptive-intelligence-v1';
@@ -27,7 +26,7 @@
   let persistent = true, filtered = false, failCount = 0, retryAt = 0, backoff;
   let count = 0, lastStatus = '', lastEdit = 0;
   const uuid = () => crypto.randomUUID();
-  const validSlide = id => id === 'overall' || (/^[1-9]\d{0,2}$/.test(id) && +id <= MAX_SLIDE);
+  const validSlide = id => id === 'overall' || (/^[1-9]\d{0,2}$/.test(id) && +id <= SLIDES);
   const hasText = n => Boolean(n && n.text.trim());
   const pending = n => n && n.state === 'pending';
   const errorMsg = message => {
@@ -212,7 +211,6 @@
     renderStatus();
   }
   function jumpTo(id) {
-    if (+id > count) extend(+id);
     if (filtered && !hasText(notes.get(id))) setFilter(false);
     const field = fields.get(id);
     field.focus({preventScroll:true});
@@ -222,7 +220,6 @@
   function loadNote(id,n) {
     if (!n || typeof n.text !== 'string' || n.text.length > LIMIT || !Number.isSafeInteger(n.time)
       || !Number.isSafeInteger(n.revision) || typeof n.id !== 'string' || !validSlide(id)) return;
-    if (+id > count) extend(+id);
     const field = fields.get(id);
     const old = notes.get(id);
     if (old && old.time > n.time) return;
@@ -300,8 +297,8 @@
   $('jumpForm').addEventListener('submit', e => {
     e.preventDefault();
     const number = Number($('jump').value);
-    if (!Number.isInteger(number) || number < 1 || number > MAX_SLIDE || !/^\d+$/.test($('jump').value.trim())) {
-      errorMsg('Enter a slide number from 1 to ' + MAX_SLIDE + '.');
+    if (!Number.isInteger(number) || number < 1 || number > SLIDES || !/^\d+$/.test($('jump').value.trim())) {
+      errorMsg('Enter a slide number from 1 to ' + SLIDES + '.');
       $('jump').focus();
       return;
     }
